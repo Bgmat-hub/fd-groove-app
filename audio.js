@@ -45,7 +45,7 @@ const Sound = (() => {
   }
   function setup() {
     if (kit) return;
-    kit = ctx.createGain(); kit.gain.value = 0.8; kit.connect(out);
+    kit = ctx.createGain(); kit.gain.value = 0.68; kit.connect(out);
     // petite pièce : réponse impulsionnelle générée (bruit stéréo qui s’éteint et s’assombrit)
     const sr = ctx.sampleRate, len = Math.floor(sr * 0.32), ir = ctx.createBuffer(2, len, sr);
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < len; i++) { const k = i / len; lp += (Math.random() * 2 - 1 - lp) * (0.55 - 0.4 * k); d[i] = lp * Math.pow(1 - k, 2.6) * (i < sr * 0.004 ? i / (sr * 0.004) : 1); } }
