@@ -153,5 +153,75 @@ const Band = (() => {
     return { t: String(name || 'Import MIDI').replace(/\.(mid|midi)$/i, '').slice(0, 60), m, bpm: Math.max(40, Math.min(220, bpm || 100)), sw: 0, tr };
   }
 
-  return { STYLES, group, setVol, toMidi, fromMidi };
+
+  /* ---------- import MusicXML (.musicxml, .xml) et MusicXML compressé (.mxl) ---------- */
+  // position sur la portée de batterie quand le fichier ne donne pas l'instrument MIDI
+  const XML_POS = { F4: 'bd', E4: 'bd', C5: 'sn', E5: 't1', D5: 't2', A4: 'ft', G4: 'ft', B4: 't2', F5: 't1' };
+  const XML_POSX = { G5: 'hh', A5: 'cr', B5: 'cr', C6: 'cr', F5: 'rd', E5: 'hh', D4: 'hf', C5: 'sn' };
+  function fromXml(text, name) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (doc.querySelector('parsererror') || !doc.querySelector('score-partwise')) throw new Error(doc.querySelector('score-timewise') ? 'MusicXML « timewise » non géré : exporte en « partwise »' : 'pas un fichier MusicXML');
+    const txt = (el, sel) => { const e = el && el.querySelector(sel); return e ? e.textContent.trim() : ''; };
+    // partie de batterie : clé de percussion, notes sans hauteur ou canal MIDI 10 ; sinon la première
+    const parts = [...doc.querySelectorAll('score-partwise > part')];
+    const isDrum = (p) => { const sp = doc.querySelector('score-part[id="' + p.getAttribute('id') + '"]'); return [...p.querySelectorAll('clef > sign')].some((c) => c.textContent.trim() === 'percussion') || !!p.querySelector('unpitched') || (sp && txt(sp, 'midi-channel') === '10'); };
+    const part = parts.find(isDrum);
+    if (!part) throw new Error(parts.length ? 'aucune partie de batterie dans cette partition' : 'partition vide');
+    const sp = doc.querySelector('score-part[id="' + part.getAttribute('id') + '"]'), gm = {};
+    if (sp) sp.querySelectorAll('midi-instrument').forEach((mi) => { const n = parseInt(txt(mi, 'midi-unpitched'), 10); if (n) gm[mi.getAttribute('id')] = n - 1; });
+    let div = 1, sig = null, bpm = 0, trip = 0, straight = 0; const notes = [], measures = [...part.querySelectorAll(':scope > measure')];
+    measures.forEach((me, mi) => {
+      let pos = 0, last = 0;
+      for (const el of me.children) {
+        if (el.tagName === 'attributes') { const dv = parseInt(txt(el, 'divisions'), 10); if (dv) div = dv; if (!sig && el.querySelector('time')) sig = [parseInt(txt(el, 'time > beats'), 10) || 4, parseInt(txt(el, 'time > beat-type'), 10) || 4]; }
+        else if (el.tagName === 'direction' || el.tagName === 'sound') { const so = el.tagName === 'sound' ? el : el.querySelector('sound'); const tp = so && parseFloat(so.getAttribute('tempo')); const pm = parseFloat(txt(el, 'per-minute')); if (!bpm && (tp || pm)) bpm = Math.round(tp || pm); }
+        else if (el.tagName === 'backup') pos -= (parseInt(txt(el, 'duration'), 10) || 0) / div;
+        else if (el.tagName === 'forward') pos += (parseInt(txt(el, 'duration'), 10) || 0) / div;
+        else if (el.tagName === 'note') {
+          if (el.querySelector('grace')) continue;
+          const dur = (parseInt(txt(el, 'duration'), 10) || 0) / div, chord = !!el.querySelector('chord'), at = chord ? last : pos;
+          if (!chord) { last = pos; pos += dur; }
+          if (el.querySelector('rest') || el.querySelector('tie[type="stop"]')) continue;
+          const head = txt(el, 'notehead'), hd = el.querySelector('notehead'), x = /x|cross|circle|diamond|triangle/.test(head);
+          const key = (txt(el, 'display-step') || txt(el, 'step')) + (txt(el, 'display-octave') || txt(el, 'octave'));
+          const iid = el.querySelector('instrument') && el.querySelector('instrument').getAttribute('id'), midi = iid != null ? gm[iid] : undefined;
+          const k = (midi != null && GM_DRUMS[midi]) || (x ? XML_POSX[key] : XML_POS[key]) || (midi == null && XML_POSX[key]);
+          if (!k) continue;
+          if (el.querySelector('time-modification')) trip++; else if (dur && dur < 1) straight++;
+          notes.push({ q: mi, at, k, midi, ghost: !!(hd && hd.getAttribute('parentheses') === 'yes'), acc: !!el.querySelector('articulations > accent, articulations > strong-accent'), open: head === 'circle-x' || !!el.querySelector('technical > open-string, technical > open, articulations > open') });
+        }
+      }
+    });
+    if (!notes.length) throw new Error('aucune note de batterie trouvée');
+    const key = sig ? sig.join('/') : '4/4';
+    let m = ['6/8', '12/8', '9/8', '7/8'].includes(key) && METERS[key] ? key : ({ '3/4': '3/4s', '2/4': '2/4s', '5/4': '5/4s' }[key] || '4/4s');
+    if (m === '4/4s' && trip > straight) m = '4/4t';
+    const M = METERS[m], per = M.steps, first = notes[0].q, bars = Math.min(160, measures.length - first), len = bars * per, tr = {};
+    for (const n of notes) {
+      const s = (n.q - first) * per + Math.round(n.at / M.unit); if (s < 0 || s >= len || Math.round(n.at / M.unit) >= per) continue;
+      if (!tr[n.k]) tr[n.k] = Array(len).fill('-');
+      const cym = n.k === 'hh' || n.k === 'cr' || n.k === 'rd' || n.k === 'hf';
+      tr[n.k][s] = (n.midi === 46 || (n.k === 'hh' && n.open)) ? 'o' : n.midi === 37 ? 'r' : n.midi === 53 ? 'b' : cym ? (n.acc && n.k === 'hh' ? 'X' : 'x') : (n.k === 'sn' && n.ghost ? 'g' : (n.acc ? 'O' : 'o'));
+    }
+    for (const k in tr) tr[k] = tr[k].join('');
+    const title = txt(doc, 'work-title') || txt(doc, 'movement-title') || String(name || 'Import MusicXML').replace(/\.(musicxml|xml|mxl)$/i, '');
+    return { t: title.slice(0, 60), m, bpm: Math.max(40, Math.min(220, bpm || 100)), sw: 0, tr };
+  }
+  // .mxl : archive ZIP ; on lit la table des fichiers et on décompresse la partition
+  async function fromMxl(buf, name) {
+    const d = new Uint8Array(buf), v = new DataView(d.buffer, d.byteOffset, d.byteLength), dec = new TextDecoder();
+    let e = d.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('fichier .mxl illisible');
+    let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true), files = [];
+    for (let i = 0; i < n && v.getUint32(p, true) === 0x02014b50; i++) { const nl = v.getUint16(p + 28, true); files.push({ name: dec.decode(d.subarray(p + 46, p + 46 + nl)), method: v.getUint16(p + 10, true), size: v.getUint32(p + 20, true), off: v.getUint32(p + 42, true) }); p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true); }
+    const f = files.find((x) => /\.(musicxml|xml)$/i.test(x.name) && !/^META-INF\//i.test(x.name));
+    if (!f) throw new Error('aucune partition dans ce fichier .mxl');
+    const st = f.off + 30 + v.getUint16(f.off + 26, true) + v.getUint16(f.off + 28, true), raw = d.subarray(st, st + f.size);
+    if (f.method === 0) return fromXml(dec.decode(raw), name);
+    if (f.method !== 8 || typeof DecompressionStream === 'undefined') throw new Error('ce navigateur ne sait pas ouvrir les .mxl : exporte en .musicxml non compressé');
+    const out = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    return fromXml(dec.decode(out), name);
+  }
+
+  return { STYLES, group, setVol, toMidi, fromMidi, fromXml, fromMxl };
 })();

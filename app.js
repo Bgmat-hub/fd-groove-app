@@ -374,8 +374,11 @@
     rd.onload = () => {
       try {
         if (/\.json$/i.test(file.name)) { const o = JSON.parse(new TextDecoder().decode(rd.result)); if (!o.settings || !o.prog) throw new Error('ce fichier n’est pas une sauvegarde FD Groove'); S = merge(o); S.custom.forEach(normCustom); save(); route(); toast('Données restaurées.'); return; }
-        const x = normCustom(Object.assign(Band.fromMidi(rd.result, file.name), { id: 'perso.' + Date.now().toString(36) }));
-        S.custom.push(x); save(); loadEt(x); toast('« ' + x.t + ' » importé : ' + x.bars + ' mesure' + (x.bars > 1 ? 's' : '') + ', rangé dans Mes études.'); if (location.hash === '#jouer') route(); else location.hash = '#jouer';
+        const fail = (e) => toast('Import impossible : ' + (e.message || 'fichier illisible') + '.');
+        const add = (et) => { const x = normCustom(Object.assign(et, { id: 'perso.' + Date.now().toString(36) }));
+        S.custom.push(x); save(); loadEt(x); toast('« ' + x.t + ' » importé : ' + x.bars + ' mesure' + (x.bars > 1 ? 's' : '') + ', rangé dans Mes études.'); if (location.hash === '#jouer') route(); else location.hash = '#jouer'; };
+        if (/\.mxl$/i.test(file.name)) { Band.fromMxl(rd.result, file.name).then(add, fail); return; }
+        add(/\.(musicxml|xml)$/i.test(file.name) ? Band.fromXml(new TextDecoder().decode(rd.result), file.name) : Band.fromMidi(rd.result, file.name));
       } catch (e) { toast('Import impossible : ' + (e.message || 'fichier illisible') + '.'); }
     };
     rd.readAsArrayBuffer(file);
@@ -675,7 +678,7 @@
         <div class="opts"><button class="go" data-act="ed-play"><span class="pl" aria-hidden="true"></span>Lecture</button><button data-act="ed-stop">Arrêter</button><button data-act="ed-clear">Effacer</button></div></div>
       <div class="sheet"><div id="ed-score" class="scroll"></div></div>
       <div class="panel"><div class="savebar"><label for="ed-name">Nom</label><input id="ed-name" type="text" maxlength="60" value="${esc(ED.name)}"><button class="go" data-act="ed-save">Enregistrer</button><button data-act="ed-work">Travailler ce groove</button></div>
-        <div class="savebar"><button data-act="ed-png">${ico('dl')}Image PNG</button><button data-act="ed-print">${ico('print')}Imprimer / PDF</button><button data-act="ed-mid">${ico('dl')}Fichier MIDI</button><label class="filebtn">Importer un fichier MIDI<input type="file" data-file accept=".mid,.midi,audio/midi"></label><button data-act="ed-code">Copier le code de partage</button><input id="ed-import" type="text" placeholder="Coller un code de partage" aria-label="Code de partage à importer"><button data-act="ed-import">Importer</button></div></div>
+        <div class="savebar"><button data-act="ed-png">${ico('dl')}Image PNG</button><button data-act="ed-print">${ico('print')}Imprimer / PDF</button><button data-act="ed-mid">${ico('dl')}Fichier MIDI</button><label class="filebtn">Importer MIDI ou MusicXML<input type="file" data-file accept=".mid,.midi,audio/midi,.musicxml,.xml,.mxl"></label><button data-act="ed-code">Copier le code de partage</button><input id="ed-import" type="text" placeholder="Coller un code de partage" aria-label="Code de partage à importer"><button data-act="ed-import">Importer</button></div></div>
       ${sgHtml()}
       ${S.custom.length ? `<h2>Mes études</h2><div class="ets">${S.custom.map((x) => `<div class="et"><a href="#jouer" data-et="${esc(x.id)}">${mini(x)}<span class="et-t">${esc(x.t)}</span><span class="et-m">${x.bpm} BPM</span></a>${x.bars <= 4 ? `<button data-edit="${esc(x.id)}">Modifier</button>` : ''}<button data-del="${esc(x.id)}">Supprimer</button></div>`).join('')}</div>` : ''}
     </section>`;
