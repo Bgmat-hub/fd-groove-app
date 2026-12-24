@@ -449,7 +449,7 @@
     if (openCourse) return viewCourse();
     const mins = minutesToday(), goal = S.settings.goal, st = streak();
     const last = findEt(S.last) || ALL[0], lp = S.prog[last.id], v = validated(), rk = rank(v), nxt = RANKS[rk + 1];
-    let h = `<section class="hero"><div class="hero-t"><p class="eyebrow">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+    let h = `<section class="hero"><div class="hero-t"><p class="eyebrow">${S.settings.name ? 'Bonjour ' + esc(S.settings.name) + ' · ' : ''}${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         <h1>${mins >= goal ? 'Objectif du jour atteint.' : (mins ? `Encore ${goal - mins} min aujourd’hui.` : `${goal} minutes, et c’est gagné.`)}</h1>
         <div class="hero-cta"><a class="resume" href="#jouer" data-et="${esc(last.id)}"><span class="pl" aria-hidden="true"></span><span><small>${lp ? 'Reprendre' : 'Commencer par'}</small><b>${esc(last.t)}</b></span>${mini(last)}</a>
         <button class="ses-go" data-act="ses"><small>Tout enchaîné</small><b>Séance guidée · ${goal} min</b></button></div></div>
@@ -813,7 +813,8 @@
         <label class="sw"><input type="checkbox" id="set-counts" data-set="counts" ${s.counts ? 'checked' : ''}><span>Décompte « 1 e et a » sous la partition</span></label>
         <label class="sw"><input type="checkbox" id="set-own" data-set="own" ${s.own ? 'checked' : ''}><span>Faire sonner mes frappes au clavier et à l’écran</span></label>
         <label class="sel">Objectif quotidien <select id="set-goal" data-set="goal">${[5, 10, 15, 20, 30, 45].map((v) => `<option value="${v}" ${s.goal === v ? 'selected' : ''}>${v} min</option>`).join('')}</select></label>
-        <label class="sel">Apparence <select id="set-look" data-set="look">${[[0, 'Claire'], [1, 'Sombre'], [2, 'Comme l’appareil']].map(([v, l]) => `<option value="${v}" ${(s.look || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></article>
+        <label class="sel">Apparence <select id="set-look" data-set="look">${[[0, 'Claire'], [1, 'Sombre'], [2, 'Comme l’appareil']].map(([v, l]) => `<option value="${v}" ${(s.look || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <button data-act="onb">Revoir la présentation</button></article>
       <article class="tool"><h2>Clavier</h2><p class="keys">${Object.entries(KEYS).map(([k, v]) => `<span><kbd>${k.toUpperCase()}</kbd> ${INSTR[v]}</span>`).join('')}<span><kbd>espace</kbd> tout fût</span></p></article>
       <article class="tool wide"><h2>Mes données</h2><p>Tout reste sur cet appareil. Pour passer du téléphone à la tablette, copie le texte de sauvegarde ici et colle-le là-bas.</p>
         <textarea id="backup" rows="3" aria-label="Sauvegarde"></textarea><div class="savebar"><button data-act="export">Générer et copier la sauvegarde</button><button data-act="import">Restaurer depuis ce texte</button><button data-act="bk-file">${ico('dl')}Télécharger en fichier</button><label class="filebtn">Restaurer un fichier<input type="file" data-file accept=".json,application/json"></label><button data-act="wipe">Tout effacer</button></div></article>
@@ -874,7 +875,7 @@
       'ed-png': () => downloadPng(Object.assign(edEtude(), { t: ED.name || 'Mon groove' })),
       'ed-print': () => { const e = Object.assign(edEtude(), { t: ED.name || 'Mon groove' }); printEts(e.t, sigOf(e) + ' · ' + e.bpm + ' BPM', [e]); },
       'dc-play': () => { dcStop(); DC.timer = playLoop(dcEt(DC.pat), 2); }, 'dc-check': () => { DC.checked = true; $('#dc').innerHTML = dcHtml(); }, 'dc-new': () => { dcStop(); dcNew(); $('#dc').innerHTML = dcHtml(); },
-      metro: () => (MT.on ? metroStop() : metroStart()),
+      metro: () => (MT.on ? metroStop() : metroStart()), onb: obStart,
       'tap-use': () => { const v = parseInt($('#tap-out').textContent, 10); if (v) { MT.bpm = Math.max(30, Math.min(260, v)); $('#mt-bpm').value = MT.bpm; toast('Métronome réglé sur ' + MT.bpm + ' BPM.'); } },
       midi: midiConnect, 'midi-reset': () => { S.midi = {}; save(); viewSettings(); }, mic: micToggle, calib: calibrate,
       export: () => { const txt = b64(JSON.stringify(S)); $('#backup').value = txt; navigator.clipboard.writeText(txt).then(() => toast('Sauvegarde copiée.'), () => toast('Copie impossible ici : sélectionne le texte dans le champ.')); },
@@ -940,11 +941,57 @@
   document.addEventListener('change', (ev) => { if (ev.target.id === 'bpm') setBpm(+ev.target.value); if (ev.target.matches('[data-audio]') && ev.target.files[0]) { auLoad(ev.target.files[0]); return; } if (ev.target.matches('[data-file]') && ev.target.files[0]) { importFile(ev.target.files[0]); ev.target.value = ''; } });
   document.addEventListener('toggle', (ev) => { if (ev.target.classList && ev.target.classList.contains('more')) { S.settings.moreOpen = ev.target.open; save(); } }, true);
 
+
+  /* ---------- première ouverture : présentation en cinq écrans ---------- */
+  let OB = null;
+  const OB_LV = [['Je débute', 'Je n’ai jamais joué, ou presque.', 'bases'], ['J’ai des bases', 'Je tiens un rythme rock simple.', 'bd'], ['Je joue déjà', 'Je veux gagner en finesse et en indépendance.', 'ghost']];
+  const OB_KIT = [['Sans batterie', 'Je tape sur l’écran ou au clavier.', 'Les pads à l’écran suffisent pour commencer. Un casque aide à bien entendre le clic.'], ['Batterie électronique', 'Je la branche en USB.', 'Branche-la sur la tablette, puis va dans Réglages › Activer le MIDI. Chaque fût sera reconnu.'], ['Batterie acoustique', 'Le micro écoute mes coups.', 'Va dans Réglages › Activer le micro, et joue le clic au casque pour qu’il ne soit pas capté.']];
+  const obFirst = () => COURSES.find((c) => c.k === OB_LV[OB.lv][2]).units[0].e[0];
+  function obStart() {
+    OB = { i: 0, name: S.settings.name || '', lv: 0, kit: S.settings.kit || 0, goal: S.settings.goal };
+    let e = $('#onb'); if (!e) { e = document.createElement('div'); e.id = 'onb'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-modal', 'true'); e.setAttribute('aria-label', 'Bienvenue dans FD Groove'); document.body.appendChild(e); }
+    e.className = ''; document.body.classList.add('onb-on'); obPaint();
+  }
+  function obPaint() {
+    const n = OB.name.trim(), i = OB.i, cell = (on, d, cls) => `<i class="${on ? 'on ' + (cls || '') : ''}" style="--d:${d}"></i>`;
+    const demo = `<div class="ob-demo" aria-hidden="true"><div class="ob-grid">${[0, 1, 2].map((r) => `<div>${[0, 1, 2, 3, 4, 5, 6, 7].map((c) => cell(r === 0 || (r === 1 && (c === 2 || c === 6)) || (r === 2 && (c === 0 || c === 4 || c === 5)), c, r === 2 && c === 5 ? 'late' : '')).join('')}</div>`).join('')}<b class="ob-cur"></b></div>
+      <p class="ob-key"><span><i class="k ok"></i>en place</span><span><i class="k late"></i>en avance ou en retard</span><span><i class="k miss"></i>manquée</span></p></div>`;
+    const pick = (list, key, cur) => `<div class="ob-pick" role="radiogroup">${list.map(([t, d], k) => `<button role="radio" aria-checked="${k === cur}" data-ob="${key}:${k}"><b>${t}</b><small>${d}</small></button>`).join('')}</div>`;
+    const P = [
+      `<div class="ob-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div><h1>Bienvenue dans<br>FD <em>Groove</em></h1><p class="ob-lead">Une partition, ta batterie, et un coach qui écoute chaque coup.</p>
+        <label class="ob-name">Comment t’appelles-tu ?<input id="ob-name" type="text" maxlength="24" autocomplete="given-name" placeholder="Ton prénom (facultatif)" value="${esc(OB.name)}"></label>`,
+      `<p class="ob-step">Comment ça marche</p><h1>Tu joues, l’appli note chaque coup.</h1>${demo}<p class="ob-lead">La partition avance au tempo. Tu frappes en même temps, et chaque note prend sa couleur. À la fin, tu sais si tu presses ou si tu traînes.</p>`,
+      `<p class="ob-step">Ton niveau</p><h1>${n ? esc(n) + ', où en es-tu ?' : 'Où en es-tu ?'}</h1>${pick(OB_LV, 'lv', OB.lv)}<p class="ob-note">Tous les cours restent ouverts : ce choix sert seulement à te proposer la première étude.</p>`,
+      `<p class="ob-step">Ton matériel</p><h1>Sur quoi vas-tu jouer ?</h1>${pick(OB_KIT, 'kit', OB.kit)}
+        <p class="ob-step ob-gap">Ton objectif par jour</p><div class="ob-goal" role="radiogroup">${[5, 10, 15, 20, 30].map((g) => `<button role="radio" aria-checked="${g === OB.goal}" data-ob="goal:${g}">${g} min</button>`).join('')}</div>`,
+      `<div class="ob-ring" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9"/><circle class="v" cx="18" cy="18" r="15.9" pathLength="100"/><path d="M11.5 18.5l4.5 4.5 8.5-9.5"/></svg></div>
+        <h1>${n ? 'Tout est prêt, ' + esc(n) + '.' : 'Tout est prêt.'}</h1><p class="ob-lead">Ta première étude : <b>${esc(obFirst().t)}</b>, à ${obFirst().bpm} BPM. Objectif : ${OB.goal} minutes par jour.</p><p class="ob-tip">${OB_KIT[OB.kit][2]}</p>`,
+    ];
+    $('#onb').innerHTML = `<div class="ob-top"><div class="ob-dots" aria-hidden="true">${P.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'done' : ''}"></i>`).join('')}</div>${i < 4 ? '<button class="ob-skip" data-ob="skip">Passer</button>' : ''}</div>
+      <div class="ob-body" data-i="${i}">${P[i]}</div>
+      <div class="ob-nav">${i ? '<button class="ob-back" data-ob="back" aria-label="Retour">←</button>' : ''}<button class="go ob-next" data-ob="${i < 4 ? 'next' : 'play'}">${['Commencer', 'Continuer', 'Continuer', 'Continuer', 'Jouer ma première étude'][i]}</button>${i === 4 ? '<button class="ob-home" data-ob="home">Voir d’abord l’accueil</button>' : ''}</div>`;
+    const f = $('#onb .ob-next'); if (f && i) f.focus({ preventScroll: true });
+  }
+  function obEnd(play) {
+    const first = obFirst(); S.settings.onb = 1; S.settings.name = OB.name.trim().slice(0, 24); S.settings.goal = OB.goal; S.settings.kit = OB.kit; if (!Object.keys(S.prog).length) S.last = first.id; save();
+    const e = $('#onb'); e.className = 'out'; document.body.classList.toggle('onb-on', false); setTimeout(() => { e.innerHTML = ''; e.className = 'gone'; }, 420); OB = null;
+    if (play) { loadEt(first); if (location.hash === '#jouer') route(); else location.hash = '#jouer'; toast('Touche Démarrer : quatre clics de décompte, puis c’est à toi.'); } else if (location.hash && location.hash !== '#etudes') location.hash = '#etudes'; else route();
+  }
+  document.addEventListener('input', (ev) => { if (OB && ev.target.id === 'ob-name') OB.name = ev.target.value; });
+  document.addEventListener('keydown', (ev) => { if (OB && ev.key === 'Enter' && ev.target.id === 'ob-name') { OB.i = 1; obPaint(); } });
+  document.addEventListener('click', (ev) => {
+    const t = OB && ev.target.closest('[data-ob]'); if (!t) return;
+    const [a, v] = t.dataset.ob.split(':');
+    if (a === 'next') OB.i++; else if (a === 'back') OB.i--; else if (a === 'skip') return obEnd(false); else if (a === 'play') return obEnd(true); else if (a === 'home') return obEnd(false); else OB[a] = +v;
+    obPaint();
+  });
+
   let rz = 0;
   addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (location.hash === '#jouer' && T.mode === 'idle') drawScore(); if (location.hash === '#editeur') edScore(); }, 150); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (T.mode !== 'idle') stop(); metroStop(); edStop(); dcStop(); } });
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  window.FD = { T, S: () => S, ALL, due, dueList, ses: () => SES, start, stop, judge, onHit, importFile };
+  window.FD = { T, S: () => S, ALL, onboard: obStart, due, dueList, ses: () => SES, start, stop, judge, onHit, importFile };
   route();
+  if (!S.settings.onb && !Object.keys(S.prog).length && !S.hist.length) obStart();
 })();
