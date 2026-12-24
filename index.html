@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<script>try{var l=(JSON.parse(localStorage.getItem('tambour-battant.v1'))||{}).settings;l=l&&l.look||0;document.documentElement.dataset.theme=['light','dark',''][l]}catch(e){document.documentElement.dataset.theme='light'}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FD Groove</title>
+<meta name="claude:search" content="FD Groove est une appli d'entraînement à la batterie sur partition. On choisit une étude parmi quatorze cours, on la joue sur des pads tactiles, au clavier, avec une batterie électronique MIDI ou un micro, et chaque coup est noté en place, en avance, en retard ou manqué. Elle comprend un mode attente, un éditeur de grooves, des partitions à télécharger ou imprimer, une dictée rythmique, la lecture à vue, un métronome et un suivi des progrès.">
+<meta name="theme-color" content="#f7efe5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FD Groove">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#etudes" aria-label="FD Groove, accueil"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>FD<b>Groove</b></span></a>
+  <nav id="tabs" aria-label="Sections"></nav>
+  <a id="gear" class="gear" href="#reglages" aria-label="Réglages"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></a>
+</header>
+<main id="view"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="print" aria-hidden="true"></div>
+<script src="data.js"></script>
+<script src="notation.js"></script>
+<script src="audio.js"></script>
+<script src="band.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
